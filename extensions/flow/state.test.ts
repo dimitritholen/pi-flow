@@ -1,0 +1,51 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { gate, newState, onResult, onStart, phaseOf, verdictOf } from "./state.ts";
+
+test("full happy path and the gates on the way", () => {
+  const s = newState("t", 0);
+  assert.ok(gate(s, "builder"), "no builder before the scout");
+  onStart(s, { sessionFile: "a", name: "scout", agent: "flow-scout", now: 1 });
+  onResult(s, { sessionFile: "a", exitCode: 0, content: "found", now: 2 });
+  assert.equal(gate(s, "reviewer") !== undefined, true, "nothing to review yet");
+  assert.equal(gate(s, "builder"), undefined);
+  onStart(s, { sessionFile: "b", name: "build", agent: "flow-builder-opus", now: 3 });
+  assert.ok(gate(s, "reviewer"), "builder still running");
+  assert.ok(gate(s, "git"), "no approval");
+  onResult(s, { sessionFile: "b", exitCode: 0, content: "done", now: 4 });
+  onStart(s, { sessionFile: "c", name: "review", agent: "flow-reviewer", now: 5 });
+  onResult(s, { sessionFile: "c", exitCode: 0, content: "1. bug\nVERDICT: CHANGES", now: 6 });
+  assert.equal(s.rounds, 1);
+  assert.ok(gate(s, "reviewer"), "fix first");
+  onStart(s, { sessionFile: "b", name: "build", now: 7 }); // resume keeps kind
+  assert.equal(s.runs.find((r) => r.sessionFile === "b")!.runs, 2);
+  onResult(s, { sessionFile: "b", exitCode: 0, content: "fixed", now: 8 });
+  onStart(s, { sessionFile: "c", name: "review", now: 9 });
+  onResult(s, { sessionFile: "c", exitCode: 0, content: "VERDICT: APPROVED", now: 10 });
+  assert.ok(gate(s, "builder"), "no building after approval");
+  assert.equal(gate(s, "git"), undefined);
+  onStart(s, { sessionFile: "d", name: "git", agent: "flow-git", now: 11 });
+  onResult(s, { sessionFile: "d", exitCode: 0, content: "abc123", now: 12 });
+  assert.equal(phaseOf(s), "done");
+});
+
+test("round limit blocks the builder", () => {
+  const s = newState("t", 0);
+  s.scoutDone = true;
+  s.rounds = s.maxRounds;
+  assert.match(gate(s, "builder")!, /ask the user/);
+  s.maxRounds += 3;
+  assert.equal(gate(s, "builder"), undefined);
+});
+
+test("last verdict wins", () => {
+  assert.equal(verdictOf("e.g. VERDICT: APPROVED ...\n\nVERDICT: **CHANGES**"), "CHANGES");
+  assert.equal(verdictOf("no verdict"), undefined);
+});
+
+test("failed agent does not advance", () => {
+  const s = newState("t", 0);
+  onStart(s, { sessionFile: "a", name: "scout", agent: "flow-scout", now: 1 });
+  onResult(s, { sessionFile: "a", exitCode: 1, content: "", now: 2 });
+  assert.equal(s.scoutDone, false);
+});

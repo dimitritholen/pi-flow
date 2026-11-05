@@ -1,0 +1,125 @@
+// Pure flow state machine: which subagent may run next, and what a result changes.
+// No pi imports, so `node --test state.test.ts` runs it directly.
+
+export type Kind = "scout" | "builder" | "reviewer" | "git" | "other";
+
+export interface Run {
+  sessionFile: string;
+  name: string;
+  agent: string;
+  kind: Kind;
+  status: "running" | "done" | "failed";
+  startedAt: number;
+  endedAt?: number;
+  runs: number;
+}
+
+export interface FlowState {
+  task: string;
+  startedAt: number;
+  orchestratorSession?: string;
+  maxRounds: number;
+  rounds: number; // reviewer verdicts that said CHANGES
+  scoutDone: boolean;
+  builtSinceReview: boolean;
+  approved: boolean;
+  done: boolean;
+  note?: string;
+  runs: Run[];
+}
+
+export const MAX_ROUNDS = 3;
+
+export function kindOf(agent?: string): Kind {
+  if (!agent) return "other";
+  if (agent === "flow-scout") return "scout";
+  if (agent.startsWith("flow-builder")) return "builder";
+  if (agent === "flow-reviewer") return "reviewer";
+  if (agent === "flow-git") return "git";
+  return "other";
+}
+
+export function newState(task: string, now: number, orchestratorSession?: string): FlowState {
+  return {
+    task, startedAt: now, orchestratorSession, maxRounds: MAX_ROUNDS, rounds: 0,
+    scoutDone: false, builtSinceReview: false, approved: false, done: false, runs: [],
+  };
+}
+
+const busy = (s: FlowState, k: Kind) => s.runs.some((r) => r.kind === k && r.status === "running");
+
+/** Reason to refuse starting (or resuming) an agent of this kind, or undefined when allowed. */
+export function gate(s: FlowState, kind: Kind): string | undefined {
+  if (s.done) return "this flow is done.";
+  switch (kind) {
+    case "builder":
+      if (!s.scoutDone) return "wait until flow-scout has finished and write the brief from its findings.";
+      if (s.approved) return "the reviewer approved; start flow-git to commit.";
+      if (busy(s, "reviewer")) return "a review is running; wait for its verdict.";
+      if (s.rounds >= s.maxRounds)
+        return `the reviewer rejected ${s.rounds} times. Stop and ask the user how to proceed (they can run /flow continue).`;
+      return;
+    case "reviewer":
+      if (busy(s, "builder")) return "builders are still running; wait until all of them have finished.";
+      if (busy(s, "reviewer")) return "a review is already running.";
+      if (!s.builtSinceReview) return "nothing new to review: a builder has to finish first.";
+      return;
+    case "git":
+      if (!s.approved) return "no approval yet: the reviewer must end with VERDICT: APPROVED.";
+      if (busy(s, "builder") || busy(s, "git")) return "wait for the running agents to finish.";
+      return;
+    default:
+      return;
+  }
+}
+
+export function onStart(s: FlowState, r: { sessionFile: string; name: string; agent?: string; kind?: Kind; now: number }) {
+  const existing = s.runs.find((x) => x.sessionFile === r.sessionFile);
+  if (existing) {
+    Object.assign(existing, { status: "running", startedAt: r.now, endedAt: undefined, runs: existing.runs + 1 });
+    return;
+  }
+  const agent = r.agent ?? "";
+  s.runs.push({
+    sessionFile: r.sessionFile, name: r.name, agent, kind: r.kind ?? kindOf(agent),
+    status: "running", startedAt: r.now, runs: 1,
+  });
+}
+
+/** The last VERDICT line wins, so an example quoted earlier in the review does not count. */
+export function verdictOf(text: string): "APPROVED" | "CHANGES" | undefined {
+  const all = [...text.matchAll(/VERDICT:\s*\**\s*(APPROVED|CHANGES)/gi)];
+  return all.length ? (all[all.length - 1][1].toUpperCase() as "APPROVED" | "CHANGES") : undefined;
+}
+
+export function onResult(s: FlowState, r: { sessionFile?: string; name?: string; exitCode?: number; content: string; now: number }) {
+  const run = s.runs.find((x) => (r.sessionFile && x.sessionFile === r.sessionFile) || (!r.sessionFile && x.name === r.name && x.status === "running"));
+  if (!run) return;
+  const ok = (r.exitCode ?? 0) === 0;
+  run.status = ok ? "done" : "failed";
+  run.endedAt = r.now;
+  if (!ok) { s.note = `${run.name} failed (exit ${r.exitCode}).`; return; }
+  s.note = undefined;
+  if (run.kind === "scout") s.scoutDone = true;
+  if (run.kind === "builder") s.builtSinceReview = true;
+  if (run.kind === "git") s.done = true;
+  if (run.kind === "reviewer") {
+    const v = verdictOf(r.content);
+    if (v === "APPROVED") s.approved = true;
+    else if (v === "CHANGES") { s.rounds++; s.builtSinceReview = false; }
+    else s.note = "the reviewer gave no VERDICT line; run the review again.";
+  }
+}
+
+export function phaseOf(s: FlowState): string {
+  if (s.done) return "done";
+  if (busy(s, "git")) return "commit";
+  if (s.approved) return "approved, commit next";
+  if (busy(s, "reviewer")) return `review ${s.rounds + 1}/${s.maxRounds}`;
+  if (busy(s, "builder")) return s.rounds ? `fix ${s.rounds}/${s.maxRounds}` : "build";
+  if (busy(s, "scout")) return "scout";
+  if (s.rounds >= s.maxRounds) return "blocked: ask the user";
+  if (!s.scoutDone) return "scout";
+  if (s.builtSinceReview) return "review next";
+  return s.rounds ? "fix next" : "brief";
+}
