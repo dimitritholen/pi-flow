@@ -1,7 +1,7 @@
 // Pure flow state machine: which subagent may run next, and what a result changes.
 // No pi imports, so `node --test state.test.ts` runs it directly.
 
-export type Kind = "scout" | "builder" | "reviewer" | "git" | "other";
+export type Kind = "scout" | "designer" | "builder" | "reviewer" | "git" | "other";
 
 export interface Run {
   sessionFile: string;
@@ -33,6 +33,7 @@ export const MAX_ROUNDS = 3;
 export function kindOf(agent?: string): Kind {
   if (!agent) return "other";
   if (agent === "flow-scout") return "scout";
+  if (agent === "flow-designer") return "designer";
   if (agent.startsWith("flow-builder")) return "builder";
   if (agent === "flow-reviewer") return "reviewer";
   if (agent === "flow-git") return "git";
@@ -52,8 +53,14 @@ const busy = (s: FlowState, k: Kind) => s.runs.some((r) => r.kind === k && r.sta
 export function gate(s: FlowState, kind: Kind): string | undefined {
   if (s.done) return "this flow is done.";
   switch (kind) {
+    case "designer":
+      if (!s.scoutDone) return "wait until flow-scout has finished; give the designer its findings.";
+      if (s.approved) return "the reviewer approved; start flow-git to commit.";
+      if (busy(s, "builder") || busy(s, "reviewer")) return "wait for the running agents; design comes before building.";
+      return;
     case "builder":
       if (!s.scoutDone) return "wait until flow-scout has finished and write the brief from its findings.";
+      if (busy(s, "designer")) return "wait for flow-designer's spec and put it in the brief.";
       if (s.approved) return "the reviewer approved; start flow-git to commit.";
       if (busy(s, "reviewer")) return "a review is running; wait for its verdict.";
       if (s.rounds >= s.maxRounds)
@@ -118,6 +125,7 @@ export function phaseOf(s: FlowState): string {
   if (busy(s, "reviewer")) return `review ${s.rounds + 1}/${s.maxRounds}`;
   if (busy(s, "builder")) return s.rounds ? `fix ${s.rounds}/${s.maxRounds}` : "build";
   if (busy(s, "scout")) return "scout";
+  if (busy(s, "designer")) return "design";
   if (s.rounds >= s.maxRounds) return "blocked: ask the user";
   if (!s.scoutDone) return "scout";
   if (s.builtSinceReview) return "review next";

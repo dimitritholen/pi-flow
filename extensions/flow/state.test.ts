@@ -29,6 +29,19 @@ test("full happy path and the gates on the way", () => {
   assert.equal(phaseOf(s), "done");
 });
 
+test("designer runs after the scout and holds the builder", () => {
+  const s = newState("t", 0);
+  assert.ok(gate(s, "designer"), "no design before the scout");
+  onStart(s, { sessionFile: "a", name: "scout", agent: "flow-scout", now: 1 });
+  onResult(s, { sessionFile: "a", exitCode: 0, content: "found", now: 2 });
+  assert.equal(gate(s, "designer"), undefined);
+  onStart(s, { sessionFile: "d", name: "design", agent: "flow-designer", now: 3 });
+  assert.equal(phaseOf(s), "design");
+  assert.ok(gate(s, "builder"), "builder waits for the spec");
+  onResult(s, { sessionFile: "d", exitCode: 0, content: "spec", now: 4 });
+  assert.equal(gate(s, "builder"), undefined);
+});
+
 test("round limit blocks the builder", () => {
   const s = newState("t", 0);
   s.scoutDone = true;

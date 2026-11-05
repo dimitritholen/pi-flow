@@ -33,12 +33,15 @@ Task: ${task}
 
 Steps (spawn every agent with the \`subagent\` tool and the given \`agent\` name; give each a short \`name\`):
 1. Spawn \`flow-scout\` with the task. Wait for its result.
+   Only when the task adds or changes user interface (screens, components, layout, interaction, visual style):
+   spawn \`flow-designer\` with the task and the scout's findings, and wait for its design spec. Skip it otherwise.
 2. Write one complete, self-contained brief per builder: goal, scope and non-goals, exact files and symbols,
-   the conventions found, acceptance criteria, which tests to add or run. Subagents do not see this conversation,
+   the conventions found, acceptance criteria, which tests to add or run, and the designer's spec in full when there
+   is one. Subagents do not see this conversation,
    so everything they need goes into the brief. Use \`flow-builder-opus\` for complex or risky work and
    \`flow-builder-sonnet\` for simple, well-defined work; say in one line which you chose and why.
    Split into several builders only when the parts touch separate files.
-3. When all builders have finished, spawn \`flow-reviewer\` with the brief(s), the builders' reports and the
+3. When all builders have finished, spawn \`flow-reviewer\` with the brief(s), the design spec if any, the builders' reports and the
    instruction to review the uncommitted diff (\`git diff\`, \`git status\`).
 4. On \`VERDICT: CHANGES\`: send the numbered issues back to the builder with \`subagent_resume\` (its session path),
    then resume or spawn the reviewer again. After ${MAX_ROUNDS} rejected rounds the flow blocks: stop and ask the user.

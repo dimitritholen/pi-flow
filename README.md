@@ -3,10 +3,10 @@
 `/flow <task>` for the [pi coding agent](https://github.com/earendil-works/pi): the main session becomes an orchestrator that runs a fixed workflow of subagents, each in its own multiplexer pane, with a live sidebar.
 
 ```
-scout (haiku) → brief → builder(s) (opus or sonnet) → reviewer (opus) ⟲ fixes → commit (haiku)
+scout (haiku) → [designer (opus), only for UI work] → brief → builder(s) (opus or sonnet) → reviewer (opus) ⟲ fixes → commit (haiku)
 ```
 
-The order is enforced by the extension, not just asked in a prompt: no builder before the scout has finished, no review while builders run, no commit without `VERDICT: APPROVED`, and after 3 rejected review rounds the flow stops and asks you. The orchestrator cannot edit files itself.
+The order is enforced by the extension, not just asked in a prompt: no builder before the scout (and, when used, the designer) has finished, no review while builders run, no commit without `VERDICT: APPROVED`, and after 3 rejected review rounds the flow stops and asks you. The orchestrator cannot edit files itself.
 
 ## Install
 
@@ -39,6 +39,7 @@ The sidebar shows the phase, review rounds, every agent with model, time, tokens
 | Agent | Model | Role |
 |---|---|---|
 | `flow-scout` | claude-haiku-5-5 | explores the codebase, changes nothing |
+| `flow-designer` | claude-opus-5-5 | designs UI work, delivers a spec for the builder brief, changes nothing |
 | `flow-builder-opus` | claude-opus-5-5 | implements a brief, complex work |
 | `flow-builder-sonnet` | claude-sonnet-5-5 | implements a brief, simple work |
 | `flow-reviewer` | claude-opus-5-5 | reviews the uncommitted diff, ends with a verdict |

@@ -31,7 +31,7 @@ You review the uncommitted changes in the working tree against the brief you are
 - Check that the tests would actually fail without the change: do they assert the behaviour, or would they pass on a broken implementation?
 
 ### 4. Review against these lenses, in order
-1. **Completeness:** every acceptance criterion met, nothing silently dropped, no scope creep beyond the brief.
+1. **Completeness:** every acceptance criterion met, nothing silently dropped, no scope creep beyond the brief. When the brief contains a design spec: every state, interaction, accessibility requirement and string from it is implemented as specified.
 2. **Correctness:** logic, edge cases (empty, boundary, null, large, unicode, time zones), off-by-one, error paths, ordering and concurrency, idempotency, resource cleanup.
 3. **Safety and security:** validation at trust boundaries, injection, authn/authz, secrets in code or logs, data loss or corruption, destructive operations, unsafe defaults.
 4. **Compatibility:** changed signatures against all callers, stored data and migrations, public APIs, config, behaviour existing users rely on.
