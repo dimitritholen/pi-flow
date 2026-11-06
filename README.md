@@ -28,6 +28,7 @@ On start the extension copies its agent definitions (`agents/flow-*.md`) to `~/.
 /flow stop        end the flow and close the sidebar
 /flow continue    allow 3 more review rounds after the flow blocked
 /flow sidebar     reopen the sidebar
+/flow models      choose the model per agent
 ```
 
 Without an active flow the extension is dormant: it registers `/flow` and nothing else, no tools, widgets or context.
@@ -36,7 +37,7 @@ The sidebar shows the phase, review rounds, every agent with model, time, tokens
 
 ## Agents
 
-| Agent | Model | Role |
+| Agent | Default model | Role |
 |---|---|---|
 | `flow-scout` | claude-haiku-5-5 | explores the codebase, changes nothing |
 | `flow-designer` | claude-opus-5-5 | designs UI work, delivers a spec for the builder brief, changes nothing |
@@ -44,6 +45,23 @@ The sidebar shows the phase, review rounds, every agent with model, time, tokens
 | `flow-builder-sonnet` | claude-sonnet-5-5 | implements a brief, simple work |
 | `flow-reviewer` | claude-opus-5-5 | reviews the uncommitted diff, ends with a verdict |
 | `flow-git` | claude-haiku-5-5 | creates the commit, no push |
+
+### Choose the model per agent
+
+Run `/flow models`: pick an agent, pick a model (or `default` to go back to the table above), and choose whether to save it globally or for this project. The list stays open until you press Esc, so you can set several agents in one go. The model list is the same one `/model` shows: your `enabledModels` when set, otherwise every model with configured auth, so providers mix freely.
+
+The choice lands in pi's `settings.json`, globally (`~/.pi/agent/settings.json`) or per project (`.pi/settings.json`, which wins and only counts in a trusted project). You can also edit it by hand:
+
+```json
+"flow": {
+  "agents": {
+    "flow-reviewer": { "model": "openrouter/openai/gpt-6.1-sol" },
+    "flow-builder-sonnet": { "model": "openrouter/z-ai/glm-5.3" }
+  }
+}
+```
+
+Agents you leave out keep the default above. The setting is read from disk at every spawn, so a change applies to the next agent, also in a running flow, without `/reload`. A resumed agent keeps the model it started with. The orchestrator runs on the session's own model.
 
 ## Limits
 

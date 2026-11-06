@@ -40,6 +40,26 @@ export function kindOf(agent?: string): Kind {
   return "other";
 }
 
+/** Model from settings.json `flow.agents.<agent>.model`, or undefined to keep the agent's frontmatter default. */
+export function modelFor(settings: unknown, agent?: string): string | undefined {
+  if (!agent) return;
+  const m = (settings as { flow?: { agents?: Record<string, { model?: unknown }> } } | undefined)?.flow?.agents?.[agent]?.model;
+  return typeof m === "string" && m.trim() ? m.trim() : undefined;
+}
+
+/** Copy of settings with flow.agents.<agent>.model set, or removed when model is undefined. Other keys stay untouched. */
+export function withModel(settings: Record<string, any>, agent: string, model?: string): Record<string, any> {
+  const flow = { ...(settings.flow ?? {}) };
+  const agents = { ...(flow.agents ?? {}) };
+  const entry = { ...(agents[agent] ?? {}) };
+  if (model) entry.model = model; else delete entry.model;
+  if (Object.keys(entry).length) agents[agent] = entry; else delete agents[agent];
+  if (Object.keys(agents).length) flow.agents = agents; else delete flow.agents;
+  const out = { ...settings };
+  if (Object.keys(flow).length) out.flow = flow; else delete out.flow;
+  return out;
+}
+
 export function newState(task: string, now: number, orchestratorSession?: string): FlowState {
   return {
     task, startedAt: now, orchestratorSession, maxRounds: MAX_ROUNDS, rounds: 0,

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type FlowState, gate, kindOf, MAX_ROUNDS, newState, onResult, onStart, phaseOf } from "./state.ts";
+import { type FlowState, gate, kindOf, MAX_ROUNDS, modelFor, newState, onResult, onStart, phaseOf, withModel } from "./state.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Same mux layer pi-interactive-subagents uses, so the sidebar lands in whatever multiplexer the subagents use.
@@ -14,15 +14,76 @@ const MUX = "pi-terminal-mux";
 
 // pi-interactive-subagents only reads agent definitions from <agent dir>/agents, so the package keeps its
 // flow-*.md copies there in sync. Edit the agents in the repo; a local edit is overwritten on the next start.
+const agentsSrc = join(here, "../../agents");
+const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
+
 function syncAgents() {
-  const src = join(here, "../../agents");
-  const dst = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent"), "agents");
+  const src = agentsSrc;
+  const dst = join(agentDir, "agents");
   mkdirSync(dst, { recursive: true });
   for (const f of readdirSync(src)) {
     if (!f.startsWith("flow-") || !f.endsWith(".md")) continue;
     const body = readFileSync(join(src, f), "utf8");
     const target = join(dst, f);
     if (!existsSync(target) || readFileSync(target, "utf8") !== body) writeFileSync(target, body);
+  }
+}
+
+/** Each flow agent with its frontmatter model, the default when settings name none. */
+function agentDefaults(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of readdirSync(agentsSrc).sort()) {
+    if (!f.startsWith("flow-") || !f.endsWith(".md")) continue;
+    out[f.slice(0, -3)] = /^model:\s*(.+)$/m.exec(readFileSync(join(agentsSrc, f), "utf8"))?.[1].trim() ?? "session model";
+  }
+  return out;
+}
+
+type Scope = "project" | "global";
+const settingsFile = (ctx: ExtensionContext, scope: Scope) =>
+  scope === "global" ? join(agentDir, "settings.json") : join(ctx.cwd, ".pi", "settings.json");
+const readSettings = (path: string): Record<string, any> =>
+  existsSync(path) ? JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) : {};
+// Highest priority first. Project settings only count in a trusted project.
+const scopes = (ctx: ExtensionContext): Scope[] => (ctx.isProjectTrusted() ? ["project", "global"] : ["global"]);
+
+// Read from disk, not pi.getSettings(): that copy only refreshes on /reload, and /flow models edits the files.
+function overrideOf(ctx: ExtensionContext, agent?: string): { model: string; scope: Scope } | undefined {
+  for (const scope of scopes(ctx)) {
+    let model: string | undefined;
+    try { model = modelFor(readSettings(settingsFile(ctx, scope)), agent); } catch { continue; } // malformed file: pi reports it
+    if (model) return { model, scope };
+  }
+}
+
+async function configureModels(ctx: ExtensionContext) {
+  if (!ctx.hasUI) return ctx.ui.notify("flow: /flow models needs the interactive UI.", "warning");
+  const defaults = agentDefaults();
+  const agents = Object.keys(defaults);
+  for (;;) {
+    const rows = agents.map((a) => {
+      const o = overrideOf(ctx, a);
+      return `${a.padEnd(20)} ${o ? `${o.model}  [${o.scope}]` : `${defaults[a]}  (default)`}`;
+    });
+    const row = await ctx.ui.select("flow: model per agent (Esc closes)", rows);
+    if (!row) return;
+    const agent = agents[rows.indexOf(row)];
+    const usable = ctx.scopedModels.length ? ctx.scopedModels.map((s) => s.model) : ctx.modelRegistry.getAvailable();
+    const reset = `default (${defaults[agent]})`;
+    const model = await ctx.ui.select(`flow: model for ${agent}`, [reset, ...new Set(usable.map((m) => `${m.provider}/${m.id}`))]);
+    if (!model) continue;
+    const options = scopes(ctx);
+    const scope = options.length > 1 ? (await ctx.ui.select("flow: save in", options)) as Scope | undefined : options[0];
+    if (!scope) continue;
+    const path = settingsFile(ctx, scope);
+    try {
+      // Parse first: a malformed settings file is reported, never overwritten.
+      const next = withModel(readSettings(path), agent, model === reset ? undefined : model);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, JSON.stringify(next, null, 2) + "\n");
+    } catch (err) {
+      ctx.ui.notify(`flow: could not save ${path}: ${(err as Error).message}`, "error");
+    }
   }
 }
 
@@ -98,10 +159,11 @@ export default function flow(pi: ExtensionAPI) {
   }
 
   pi.registerCommand("flow", {
-    description: "Run a task through scout → builder → review → commit (also: stop, continue, sidebar)",
+    description: "Run a task through scout → builder → review → commit (also: stop, continue, sidebar, models)",
     handler: async (args, ctx) => {
       const arg = (args ?? "").trim();
       if (arg === "stop") return stop(ctx);
+      if (arg === "models") return configureModels(ctx);
       if (arg === "sidebar") { await closeSidebar(); return openSidebar(ctx); }
       if (arg === "continue") {
         if (!state) return ctx.ui.notify("flow: no active flow.", "warning");
@@ -109,7 +171,7 @@ export default function flow(pi: ExtensionAPI) {
         save(ctx);
         return pi.sendUserMessage(`The user allows ${MAX_ROUNDS} more review rounds. Continue the flow.`);
       }
-      if (!arg) return ctx.ui.notify("Usage: /flow <task> | stop | continue | sidebar", "warning");
+      if (!arg) return ctx.ui.notify("Usage: /flow <task> | stop | continue | sidebar | models", "warning");
       if (state && !state.done) return ctx.ui.notify("flow: a flow is running; /flow stop first.", "warning");
       await stop();
       const dir = join(tmpdir(), "pi-flow");
@@ -122,17 +184,20 @@ export default function flow(pi: ExtensionAPI) {
     },
   });
 
-  pi.on("tool_call", async (event) => {
+  pi.on("tool_call", async (event, ctx) => {
     if (!state || state.done) return;
     if (event.toolName === "edit" || event.toolName === "write")
       return { block: true, reason: "flow: the orchestrator does not edit files; put the change in a builder brief." };
-    const input = event.input as { agent?: string; sessionPath?: string };
+    const input = event.input as { agent?: string; sessionPath?: string; model?: string };
     const kind =
       event.toolName === "subagent" ? kindOf(input.agent)
       : event.toolName === "subagent_resume" ? state.runs.find((r) => r.sessionFile === input.sessionPath)?.kind
       : undefined;
     const why = kind && gate(state, kind);
     if (why) return { block: true, reason: `flow: ${why}` };
+    // The user's settings beat both the frontmatter default and whatever model the orchestrator passed.
+    const model = event.toolName === "subagent" ? overrideOf(ctx, input.agent)?.model : undefined;
+    if (model) input.model = model;
   });
 
   pi.on("tool_result", async (event, ctx) => {

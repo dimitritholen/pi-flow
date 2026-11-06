@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gate, newState, onResult, onStart, phaseOf, verdictOf } from "./state.ts";
+import { gate, modelFor, newState, withModel, onResult, onStart, phaseOf, verdictOf } from "./state.ts";
 
 test("full happy path and the gates on the way", () => {
   const s = newState("t", 0);
@@ -61,4 +61,25 @@ test("failed agent does not advance", () => {
   onStart(s, { sessionFile: "a", name: "scout", agent: "flow-scout", now: 1 });
   onResult(s, { sessionFile: "a", exitCode: 1, content: "", now: 2 });
   assert.equal(s.scoutDone, false);
+});
+
+test("modelFor reads flow.agents.<agent>.model from settings", () => {
+  const settings = { flow: { agents: { "flow-reviewer": { model: " openrouter/openai/gpt-6.1-sol " }, "flow-scout": { model: "" } } } };
+  assert.equal(modelFor(settings, "flow-reviewer"), "openrouter/openai/gpt-6.1-sol");
+  assert.equal(modelFor(settings, "flow-scout"), undefined, "empty keeps the default");
+  assert.equal(modelFor(settings, "flow-git"), undefined, "unlisted keeps the default");
+  assert.equal(modelFor({}, "flow-reviewer"), undefined);
+  assert.equal(modelFor(undefined, "flow-reviewer"), undefined);
+  assert.equal(modelFor({ flow: { agents: { "flow-git": { model: 42 } } } }, "flow-git"), undefined, "non-string ignored");
+  assert.equal(modelFor(settings, undefined), undefined);
+});
+
+test("withModel sets and clears one agent's model and leaves the rest alone", () => {
+  const base = { theme: "x", flow: { agents: { "flow-git": { model: "a/b" } } } };
+  const set = withModel(base, "flow-reviewer", "c/d");
+  assert.deepEqual(set, { theme: "x", flow: { agents: { "flow-git": { model: "a/b" }, "flow-reviewer": { model: "c/d" } } } });
+  assert.deepEqual(base.flow.agents, { "flow-git": { model: "a/b" } }, "input not mutated");
+  assert.deepEqual(withModel(set, "flow-reviewer", undefined), base);
+  assert.deepEqual(withModel(base, "flow-git", undefined), { theme: "x" }, "empty flow key removed");
+  assert.deepEqual(withModel({}, "flow-scout", undefined), {});
 });
