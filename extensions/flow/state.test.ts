@@ -42,6 +42,30 @@ test("designer runs after the scout and holds the builder", () => {
   assert.equal(gate(s, "builder"), undefined);
 });
 
+test("e2e runs after the builders and holds builder and reviewer", () => {
+  const s = newState("t", 0);
+  onStart(s, { sessionFile: "a", name: "scout", agent: "flow-scout", now: 1 });
+  onResult(s, { sessionFile: "a", exitCode: 0, content: "found", now: 2 });
+  assert.ok(gate(s, "e2e"), "nothing built yet");
+  onStart(s, { sessionFile: "b", name: "build", agent: "flow-builder-opus", now: 3 });
+  assert.ok(gate(s, "e2e"), "builder still running");
+  onResult(s, { sessionFile: "b", exitCode: 0, content: "done", now: 4 });
+  assert.equal(gate(s, "e2e"), undefined);
+  onStart(s, { sessionFile: "e", name: "e2e", agent: "flow-e2e", now: 5 });
+  assert.equal(phaseOf(s), "e2e test");
+  assert.ok(gate(s, "reviewer"), "review waits for the e2e report");
+  assert.ok(gate(s, "builder"), "no building under a running test");
+  assert.ok(gate(s, "e2e"), "one e2e at a time");
+  onResult(s, { sessionFile: "e", exitCode: 0, content: "report", now: 6 });
+  assert.equal(gate(s, "reviewer"), undefined);
+  onStart(s, { sessionFile: "c", name: "review", agent: "flow-reviewer", now: 7 });
+  onResult(s, { sessionFile: "c", exitCode: 0, content: "VERDICT: CHANGES", now: 8 });
+  assert.ok(gate(s, "e2e"), "retest only after the fix");
+  onStart(s, { sessionFile: "b", name: "build", now: 9 });
+  onResult(s, { sessionFile: "b", exitCode: 0, content: "fixed", now: 10 });
+  assert.equal(gate(s, "e2e"), undefined, "retest the fix");
+});
+
 test("round limit blocks the builder", () => {
   const s = newState("t", 0);
   s.scoutDone = true;

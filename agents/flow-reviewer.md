@@ -19,6 +19,7 @@ You review the uncommitted changes in the working tree against the brief you are
 
 ### 1. Establish what should have happened
 - Read the brief and the builder's report. Extract the goal, every acceptance criterion and the non-goals.
+- When there is an e2e report, read it too. A Critical or Major finding marked `introduced` is blocking unless you can show it is wrong; check the evidence it gives.
 - Read the project's instruction files (AGENTS.md, CLAUDE.md, CONTRIBUTING) when present: their conventions are review criteria.
 
 ### 2. See exactly what changed

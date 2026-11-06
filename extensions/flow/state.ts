@@ -1,7 +1,7 @@
 // Pure flow state machine: which subagent may run next, and what a result changes.
 // No pi imports, so `node --test state.test.ts` runs it directly.
 
-export type Kind = "scout" | "designer" | "builder" | "reviewer" | "git" | "other";
+export type Kind = "scout" | "designer" | "builder" | "e2e" | "reviewer" | "git" | "other";
 
 export interface Run {
   sessionFile: string;
@@ -35,6 +35,7 @@ export function kindOf(agent?: string): Kind {
   if (agent === "flow-scout") return "scout";
   if (agent === "flow-designer") return "designer";
   if (agent.startsWith("flow-builder")) return "builder";
+  if (agent === "flow-e2e") return "e2e";
   if (agent === "flow-reviewer") return "reviewer";
   if (agent === "flow-git") return "git";
   return "other";
@@ -83,11 +84,20 @@ export function gate(s: FlowState, kind: Kind): string | undefined {
       if (busy(s, "designer")) return "wait for flow-designer's spec and put it in the brief.";
       if (s.approved) return "the reviewer approved; start flow-git to commit.";
       if (busy(s, "reviewer")) return "a review is running; wait for its verdict.";
+      if (busy(s, "e2e")) return "the e2e test is running on the current build; wait for its report.";
       if (s.rounds >= s.maxRounds)
         return `the reviewer rejected ${s.rounds} times. Stop and ask the user how to proceed (they can run /flow continue).`;
       return;
+    case "e2e":
+      if (s.approved) return "the reviewer approved; start flow-git to commit.";
+      if (busy(s, "builder")) return "builders are still running; test once all of them have finished.";
+      if (busy(s, "reviewer")) return "a review is running; wait for its verdict.";
+      if (busy(s, "e2e")) return "an e2e test is already running.";
+      if (!s.builtSinceReview) return "nothing new to test: a builder has to finish first.";
+      return;
     case "reviewer":
       if (busy(s, "builder")) return "builders are still running; wait until all of them have finished.";
+      if (busy(s, "e2e")) return "the e2e test is still running; give its report to the reviewer.";
       if (busy(s, "reviewer")) return "a review is already running.";
       if (!s.builtSinceReview) return "nothing new to review: a builder has to finish first.";
       return;
@@ -143,6 +153,7 @@ export function phaseOf(s: FlowState): string {
   if (busy(s, "git")) return "commit";
   if (s.approved) return "approved, commit next";
   if (busy(s, "reviewer")) return `review ${s.rounds + 1}/${s.maxRounds}`;
+  if (busy(s, "e2e")) return "e2e test";
   if (busy(s, "builder")) return s.rounds ? `fix ${s.rounds}/${s.maxRounds}` : "build";
   if (busy(s, "scout")) return "scout";
   if (busy(s, "designer")) return "design";

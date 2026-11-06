@@ -1,4 +1,4 @@
-// /flow <task>: scout → builder(s) → review loop → commit, orchestrated by the main session.
+// /flow <task>: scout → builder(s) → [e2e] → review loop → commit, orchestrated by the main session.
 // Dormant until /flow runs: no tools, no widgets, and every hook returns at once without an active flow.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
@@ -102,10 +102,14 @@ Steps (spawn every agent with the \`subagent\` tool and the given \`agent\` name
    so everything they need goes into the brief. Use \`flow-builder-opus\` for complex or risky work and
    \`flow-builder-sonnet\` for simple, well-defined work; say in one line which you chose and why.
    Split into several builders only when the parts touch separate files.
-3. When all builders have finished, spawn \`flow-reviewer\` with the brief(s), the design spec if any, the builders' reports and the
+3. When all builders have finished, and only when the task changes something a user can exercise end to end (a web or
+   app flow, a CLI or terminal UI): spawn \`flow-e2e\` with a brief that names the application and how to start it or its
+   URL, the personas (role, goals, tech savviness, device), the scenarios to cover with the change at the centre, and the
+   environment, test accounts and tools you know of. Wait for its report. Skip it otherwise.
+   Then spawn \`flow-reviewer\` with the brief(s), the design spec if any, the builders' reports, the e2e report if any and the
    instruction to review the uncommitted diff (\`git diff\`, \`git status\`).
 4. On \`VERDICT: CHANGES\`: send the numbered issues back to the builder with \`subagent_resume\` (its session path),
-   then resume or spawn the reviewer again. After ${MAX_ROUNDS} rejected rounds the flow blocks: stop and ask the user.
+   then resume the e2e tester if there was one, and resume or spawn the reviewer again. After ${MAX_ROUNDS} rejected rounds the flow blocks: stop and ask the user.
 5. On \`VERDICT: APPROVED\`: spawn \`flow-git\` to create the commit.
 6. Report done: what was built, the commit hash, and what was not checked.`;
 
