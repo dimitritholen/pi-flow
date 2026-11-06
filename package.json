@@ -1,12 +1,19 @@
 {
   "name": "pi-flow",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "/flow <task> for the pi coding agent: scout, builder(s), review loop and commit as subagents in multiplexer panes, with a live sidebar",
-  "keywords": ["pi-package"],
+  "keywords": [
+    "pi-package"
+  ],
   "license": "MIT",
   "type": "module",
   "pi": {
-    "extensions": ["./extensions/flow/index.ts"]
+    "extensions": [
+      "./extensions/flow/index.ts"
+    ],
+    "prompts": [
+      "./prompts/*.md"
+    ]
   },
   "dependencies": {
     "pi-terminal-mux": "0.6.8"

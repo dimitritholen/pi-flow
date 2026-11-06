@@ -35,6 +35,10 @@ Without an active flow the extension is dormant: it registers `/flow` and nothin
 
 The sidebar shows the phase, review rounds, every agent with model, time, tokens and cost, the orchestrator's own usage, the total, and which gates have passed.
 
+## /design
+
+`/design <what to design> [output dir]` is a prompt template that ships with this package. It runs in your own session (not as a flow agent), so it can ask you up to 5 questions with defaults before it starts. It writes a design system as tokens, static HTML/CSS mockups with realistic data, and a spec to `design/` (or the directory you name), and touches nothing outside it. When a `design/` folder exists, `flow-designer` follows it as the agreed direction for feature work.
+
 ## Agents
 
 | Agent | Default model | Role |
