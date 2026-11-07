@@ -134,7 +134,8 @@ Before step 1 and after step 6, do this yourself (you have the tasqx tools and t
 the subagents do not see this conversation):
 0. Pick the task. Find the tasqx project for this repository (named in AGENTS.md or CLAUDE.md, else the project whose
    description names this folder). Read its standing rulings and search its memory for the area. List the actionable
-   tasks (filter \`project:<name> @working\`, sorted by urgency) and take the first one you can finish without the user:
+   tasks (filter \`project:<name> @working\`, sorted by urgency; a standing ruling that sets the order
+   beats urgency) and take the first one you can finish without the user:
    skip tasks tagged needs-user, needs-machine, parked or paid, blocked tasks, and tasks too big for one reviewable change
    (say so; do not split them yourself). If none fits, stop and say why. Otherwise state the pick in one line with its
    id, claim it, run tasqx_brief_task, and start its timer. The brief (goal, acceptance checks, what earlier annotations
