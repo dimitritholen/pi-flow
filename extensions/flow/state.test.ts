@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gate, modelFor, newState, withModel, onResult, onStart, phaseOf, verdictOf } from "./state.ts";
+import { gate, modelFor, newState, withModel, onResult, onStart, phaseOf, verdictOf, wantsMcp, withChildExtension } from "./state.ts";
 
 test("full happy path and the gates on the way", () => {
   const s = newState("t", 0);
@@ -106,4 +106,19 @@ test("withModel sets and clears one agent's model and leaves the rest alone", ()
   assert.deepEqual(withModel(set, "flow-reviewer", undefined), base);
   assert.deepEqual(withModel(base, "flow-git", undefined), { theme: "x" }, "empty flow key removed");
   assert.deepEqual(withModel({}, "flow-scout", undefined), {});
+});
+
+test("wantsMcp: only children whose tool allowlist names codemode, or that have no allowlist", () => {
+  assert.equal(wantsMcp(["node", "pi", "--no-extensions"]), true);
+  assert.equal(wantsMcp(["node", "pi", "--tools", "read,bash,caller_ping"]), false);
+  assert.equal(wantsMcp(["node", "pi", "--tools", "read, bash,codemode"]), true);
+  assert.equal(wantsMcp(["node", "pi", "--tools=read,codemode"]), true);
+  assert.equal(wantsMcp(["node", "pi", "--tools"]), false);
+});
+
+test("withChildExtension adds the path once and keeps other config", () => {
+  const c = { herdrMode: "tab", subagentExtensions: ["/a.ts"] };
+  assert.deepEqual(withChildExtension(c, "/b.ts"), { herdrMode: "tab", subagentExtensions: ["/a.ts", "/b.ts"] });
+  assert.equal(withChildExtension({ subagentExtensions: ["/b.ts"] }, "/b.ts"), undefined);
+  assert.deepEqual(withChildExtension({}, "/b.ts"), { subagentExtensions: ["/b.ts"] });
 });

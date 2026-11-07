@@ -162,3 +162,18 @@ export function phaseOf(s: FlowState): string {
   if (s.builtSinceReview) return "review next";
   return s.rounds ? "fix next" : "brief";
 }
+
+/** Whether a child pi process should get MCP: only when its --tools allowlist (if any) includes codemode. */
+export function wantsMcp(argv: string[]): boolean {
+  const i = argv.findIndex((a) => a === "--tools" || a.startsWith("--tools="));
+  if (i < 0) return true; // no allowlist: the child has every tool, like the parent
+  const list = argv[i].startsWith("--tools=") ? argv[i].slice(8) : argv[i + 1] ?? "";
+  return list.split(",").map((t) => t.trim()).includes("codemode");
+}
+
+/** Copy of pi-interactive-subagents' config with `path` in subagentExtensions, or undefined when it is there already. */
+export function withChildExtension(config: Record<string, any>, path: string): Record<string, any> | undefined {
+  const list: unknown[] = Array.isArray(config.subagentExtensions) ? config.subagentExtensions : [];
+  if (list.includes(path)) return;
+  return { ...config, subagentExtensions: [...list, path] };
+}

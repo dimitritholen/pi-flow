@@ -3,7 +3,7 @@ name: flow-reviewer
 description: Flow: reviews the uncommitted diff against the brief and gives a verdict
 model: anthropic/claude-opus-5-5
 thinking: high
-tools: read, bash
+tools: read, bash, codemode
 spawning: false
 auto-exit: true
 system-prompt: append

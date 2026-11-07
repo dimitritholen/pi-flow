@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type FlowState, gate, kindOf, MAX_ROUNDS, modelFor, newState, onResult, onStart, phaseOf, withModel } from "./state.ts";
+import { type FlowState, gate, kindOf, MAX_ROUNDS, modelFor, newState, onResult, onStart, phaseOf, withChildExtension, withModel } from "./state.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Same mux layer pi-interactive-subagents uses, so the sidebar lands in whatever multiplexer the subagents use.
@@ -27,6 +27,19 @@ function syncAgents() {
     const target = join(dst, f);
     if (!existsSync(target) || readFileSync(target, "utf8") !== body) writeFileSync(target, body);
   }
+}
+
+// Subagents start with --no-extensions, which also drops pi's built-in MCP. child-mcp.ts brings it back; it only
+// loads in children when pi-interactive-subagents lists it in subagentExtensions, so keep it listed there.
+const childMcp = join(here, "../child-mcp.ts");
+function registerChildMcp() {
+  const path = join(agentDir, "extensions", "pi-interactive-subagents", "config.json");
+  // Parse first: a malformed config is left for its owner to report, never overwritten.
+  const config = existsSync(path) ? JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) : {};
+  const next = withChildExtension(config, childMcp);
+  if (!next) return;
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(next, null, 2) + "\n");
 }
 
 /** Each flow agent with its frontmatter model, the default when settings name none. */
@@ -113,8 +126,29 @@ Steps (spawn every agent with the \`subagent\` tool and the given \`agent\` name
 5. On \`VERDICT: APPROVED\`: spawn \`flow-git\` to create the commit.
 6. Report done: what was built, the commit hash, and what was not checked.`;
 
+// /flow next: the orchestrator picks the task itself from tasqx and wraps the flow in the project's own routine.
+const nextTask = `the next task from tasqx for this repository (pick it in step 0 below)`;
+const nextPrompt = () => `${orchestratorPrompt(nextTask)}
+
+Before step 1 and after step 6, do this yourself (you have the tasqx tools and the project's instruction files;
+the subagents do not see this conversation):
+0. Pick the task. Find the tasqx project for this repository (named in AGENTS.md or CLAUDE.md, else the project whose
+   description names this folder). Read its standing rulings and search its memory for the area. List the actionable
+   tasks (filter \`project:<name> @working\`, sorted by urgency) and take the first one you can finish without the user:
+   skip tasks tagged needs-user, needs-machine, parked or paid, blocked tasks, and tasks too big for one reviewable change
+   (say so; do not split them yourself). If none fits, stop and say why. Otherwise state the pick in one line with its
+   id, claim it, run tasqx_brief_task, and start its timer. The brief (goal, acceptance checks, what earlier annotations
+   concluded, and the conventions and rulings that apply) is the task for every brief you write below; name the
+   project's skills and instruction files that apply in each brief.
+   Create a branch for it from an up-to-date main branch, following the project's naming if it has one.
+7. Finish the way the project's instruction files say: their verification gate, push, pull request and merge rules.
+   Where they say nothing, stop after the commit. Then annotate the task with what was decided and delivered (files,
+   symbols, commit and PR) and complete it with checks_passed naming what was proved for each acceptance check. A check
+   you could not prove stays open: annotate why and leave the task open instead of completing it.`;
+
 export default function flow(pi: ExtensionAPI) {
   try { syncAgents(); } catch (err) { console.error(`pi-flow: could not install agent definitions: ${(err as Error).message}`); }
+  try { registerChildMcp(); } catch (err) { console.error(`pi-flow: could not give subagents MCP: ${(err as Error).message}`); }
   let state: FlowState | undefined;
   let stateFile: string | undefined;
   let pane: string | undefined;
@@ -163,7 +197,7 @@ export default function flow(pi: ExtensionAPI) {
   }
 
   pi.registerCommand("flow", {
-    description: "Run a task through scout → builder → review → commit (also: stop, continue, sidebar, models)",
+    description: "Run a task through scout → builder → review → commit (also: next, stop, continue, sidebar, models)",
     handler: async (args, ctx) => {
       const arg = (args ?? "").trim();
       if (arg === "stop") return stop(ctx);
@@ -175,16 +209,17 @@ export default function flow(pi: ExtensionAPI) {
         save(ctx);
         return pi.sendUserMessage(`The user allows ${MAX_ROUNDS} more review rounds. Continue the flow.`);
       }
-      if (!arg) return ctx.ui.notify("Usage: /flow <task> | stop | continue | sidebar | models", "warning");
+      if (!arg) return ctx.ui.notify("Usage: /flow <task> | next | stop | continue | sidebar | models", "warning");
       if (state && !state.done) return ctx.ui.notify("flow: a flow is running; /flow stop first.", "warning");
       await stop();
       const dir = join(tmpdir(), "pi-flow");
       mkdirSync(dir, { recursive: true });
       stateFile = join(dir, `${process.pid}-${Date.now()}.json`);
-      state = newState(arg, Date.now(), ctx.sessionManager.getSessionFile());
+      const next = arg === "next";
+      state = newState(next ? "next task from tasqx" : arg, Date.now(), ctx.sessionManager.getSessionFile());
       save(ctx);
       await openSidebar(ctx);
-      pi.sendUserMessage(orchestratorPrompt(arg));
+      pi.sendUserMessage(next ? nextPrompt() : orchestratorPrompt(arg));
     },
   });
 

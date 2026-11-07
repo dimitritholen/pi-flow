@@ -25,11 +25,14 @@ On start the extension copies its agent definitions (`agents/flow-*.md`) to `~/.
 
 ```
 /flow <task>      start a flow and open the sidebar
+/flow next        pick the next task from tasqx and run it, start to finish
 /flow stop        end the flow and close the sidebar
 /flow continue    allow 3 more review rounds after the flow blocked
 /flow sidebar     reopen the sidebar
 /flow models      choose the model per agent
 ```
+
+`/flow next` needs [tasqx](https://github.com/dimitritholen/tasqx) as an MCP server in the main session. The orchestrator finds the repository's tasqx project, reads its standing rulings and memory, and takes the most urgent `@working` task that it can finish without you. It skips `needs-user`, `needs-machine`, `parked`, `paid`, blocked and too-large tasks, and stops if none fits. It claims the task, starts its timer, branches from main and runs the flow with the tasqx brief as the task. After the commit it follows the project's AGENTS.md or CLAUDE.md for the gate, push, PR and merge (where they say nothing, it stops at the commit). Then it annotates the task and completes it with the checks it proved; a check it could not prove keeps the task open.
 
 Without an active flow the extension is dormant: it registers `/flow` and nothing else, no tools, widgets or context.
 
@@ -38,6 +41,10 @@ The sidebar shows the phase, review rounds, every agent with model, time, tokens
 ## /design
 
 `/design <what to design> [output dir]` is a prompt template that ships with this package. It runs in your own session (not as a flow agent), so it can ask you up to 5 questions with defaults before it starts. It writes a design system as tokens, static HTML/CSS mockups with realistic data, and a spec to `design/` (or the directory you name), and touches nothing outside it. When a `design/` folder exists, `flow-designer` follows it as the agreed direction for feature work.
+
+## MCP in subagents
+
+pi-interactive-subagents starts every child with `--no-extensions`, which also turns off pi's built-in MCP and codemode. On start, pi-flow adds `extensions/child-mcp.ts` to that package's `subagentExtensions` (in `~/.pi/agent/extensions/pi-interactive-subagents/config.json`, other entries untouched). The shim loads MCP and codemode back into a child, but only when the child's tool list includes `codemode` or has no allowlist at all, so other children don't start every MCP server for nothing. `flow-scout`, `flow-e2e` and `flow-reviewer` have `codemode`. With it, the scout searches tasqx memory, and the e2e tester drives native desktop apps through computer-use.
 
 ## Agents
 
