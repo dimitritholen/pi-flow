@@ -108,12 +108,13 @@ test("withModel sets and clears one agent's model and leaves the rest alone", ()
   assert.deepEqual(withModel({}, "flow-scout", undefined), {});
 });
 
-test("wantsMcp: only children whose tool allowlist names codemode, or that have no allowlist", () => {
+test("wantsMcp: only children whose tool allowlist names codemode or an MCP tool, or that have no allowlist", () => {
   assert.equal(wantsMcp(["node", "pi", "--no-extensions"]), true);
   assert.equal(wantsMcp(["node", "pi", "--tools", "read,bash,caller_ping"]), false);
   assert.equal(wantsMcp(["node", "pi", "--tools", "read, bash,codemode"]), true);
   assert.equal(wantsMcp(["node", "pi", "--tools=read,codemode"]), true);
   assert.equal(wantsMcp(["node", "pi", "--tools"]), false);
+  assert.equal(wantsMcp(["node", "pi", "--tools", "read,mcp__wake__journey"]), true); // a named MCP tool, no codemode
 });
 
 test("withChildExtension adds the path once and keeps other config", () => {
