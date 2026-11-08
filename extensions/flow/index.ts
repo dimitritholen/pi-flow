@@ -126,26 +126,26 @@ Steps (spawn every agent with the \`subagent\` tool and the given \`agent\` name
 5. On \`VERDICT: APPROVED\`: spawn \`flow-git\` to create the commit.
 6. Report done: what was built, the commit hash, and what was not checked.`;
 
-// /flow next: the orchestrator picks the task itself from tasqx and wraps the flow in the project's own routine.
-const nextTask = `the next task from tasqx for this repository (pick it in step 0 below)`;
+// /flow next: the orchestrator picks the task itself from the project's own tracker and wraps the flow in the project's routine.
+const nextTask = `the next task from this repository's tracker (pick it in step 0 below)`;
 const nextPrompt = () => `${orchestratorPrompt(nextTask)}
 
-Before step 1 and after step 6, do this yourself (you have the tasqx tools and the project's instruction files;
+Before step 1 and after step 6, do this yourself (you have the project's instruction files and tools;
 the subagents do not see this conversation):
-0. Pick the task. Find the tasqx project for this repository (named in AGENTS.md or CLAUDE.md, else the project whose
-   description names this folder). Read its standing rulings and search its memory for the area. List the actionable
-   tasks (filter \`project:<name> @working\`, sorted by urgency; a standing ruling that sets the order
-   beats urgency) and take the first one you can finish without the user:
-   skip tasks tagged needs-user, needs-machine, parked or paid, blocked tasks, and tasks too big for one reviewable change
-   (say so; do not split them yourself). If none fits, stop and say why. Otherwise state the pick in one line with its
-   id, claim it, run tasqx_brief_task, and start its timer. The brief (goal, acceptance checks, what earlier annotations
-   concluded, and the conventions and rulings that apply) is the task for every brief you write below; name the
-   project's skills and instruction files that apply in each brief.
+0. Pick the task. Read AGENTS.md and CLAUDE.md (this folder and its parents) for where tasks live: a file in the repo
+   (e.g. BACKLOG.md), or a tracker such as Linear or GitHub Issues that your tools can reach. If they name none, or you
+   cannot reach it, stop and say so. Take the order the instruction files or the tracker set (a written working order
+   beats priority, priority beats age), and take the first open task you can finish without the user: skip tasks marked
+   needs-user, needs-machine, parked or paid, blocked tasks, and tasks too big for one reviewable change (say so; do not
+   split them yourself). If none fits, stop and say why. Otherwise state the pick in one line with its id, and mark it
+   in progress where the tracker allows it. The task's text (goal, acceptance checks, notes and decisions recorded on
+   it) and the conventions in the instruction files are the task for every brief you write below; name the project's
+   skills and instruction files that apply in each brief.
    Create a branch for it from an up-to-date main branch, following the project's naming if it has one.
 7. Finish the way the project's instruction files say: their verification gate, push, pull request and merge rules.
-   Where they say nothing, stop after the commit. Then annotate the task with what was decided and delivered (files,
-   symbols, commit and PR) and complete it with checks_passed naming what was proved for each acceptance check. A check
-   you could not prove stays open: annotate why and leave the task open instead of completing it.`;
+   Where they say nothing, stop after the commit. Then record on the task what was decided and delivered (files,
+   symbols, commit and PR) and which acceptance checks were proved, and close it in the tracker. A check you could not
+   prove stays open: note why and leave the task open instead of closing it.`;
 
 export default function flow(pi: ExtensionAPI) {
   try { syncAgents(); } catch (err) { console.error(`pi-flow: could not install agent definitions: ${(err as Error).message}`); }
@@ -217,7 +217,7 @@ export default function flow(pi: ExtensionAPI) {
       mkdirSync(dir, { recursive: true });
       stateFile = join(dir, `${process.pid}-${Date.now()}.json`);
       const next = arg === "next";
-      state = newState(next ? "next task from tasqx" : arg, Date.now(), ctx.sessionManager.getSessionFile());
+      state = newState(next ? "next task from the tracker" : arg, Date.now(), ctx.sessionManager.getSessionFile());
       save(ctx);
       await openSidebar(ctx);
       pi.sendUserMessage(next ? nextPrompt() : orchestratorPrompt(arg));
