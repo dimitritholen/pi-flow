@@ -174,12 +174,13 @@ export function summaryOf(s: FlowState): string[] {
   return lines;
 }
 
-/** Whether a child pi process should get MCP: only when its --tools allowlist (if any) includes codemode. */
+/** Whether a child pi process should get MCP: when its --tools allowlist (if any) includes codemode or names an MCP tool.
+ * Naming `mcp__<server>__<tool>` grants that tool alone: without codemode in the list, no other MCP tool is reachable. */
 export function wantsMcp(argv: string[]): boolean {
   const i = argv.findIndex((a) => a === "--tools" || a.startsWith("--tools="));
   if (i < 0) return true; // no allowlist: the child has every tool, like the parent
-  const list = argv[i].startsWith("--tools=") ? argv[i].slice(8) : argv[i + 1] ?? "";
-  return list.split(",").map((t) => t.trim()).includes("codemode");
+  const list = (argv[i].startsWith("--tools=") ? argv[i].slice(8) : argv[i + 1] ?? "").split(",").map((t) => t.trim());
+  return list.includes("codemode") || list.some((t) => t.startsWith("mcp__"));
 }
 
 /** Copy of pi-interactive-subagents' config with `path` in subagentExtensions, or undefined when it is there already. */
