@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gate, modelFor, newState, withModel, onResult, onStart, phaseOf, verdictOf, wantsMcp, withChildExtension } from "./state.ts";
+import { gate, modelFor, newState, withModel, onResult, onStart, phaseOf, summaryOf, verdictOf, wantsMcp, withChildExtension } from "./state.ts";
 
 test("full happy path and the gates on the way", () => {
   const s = newState("t", 0);
@@ -121,4 +121,13 @@ test("withChildExtension adds the path once and keeps other config", () => {
   assert.deepEqual(withChildExtension(c, "/b.ts"), { herdrMode: "tab", subagentExtensions: ["/a.ts", "/b.ts"] });
   assert.equal(withChildExtension({ subagentExtensions: ["/b.ts"] }, "/b.ts"), undefined);
   assert.deepEqual(withChildExtension({}, "/b.ts"), { subagentExtensions: ["/b.ts"] });
+});
+
+test("summary is compact and tracks agents and gates", () => {
+  const s = newState("t", 0);
+  assert.deepEqual(summaryOf(s), ["agents none yet", "gates ·scout ·built ·approved ·committed · rounds 0/3"]);
+  onStart(s, { sessionFile: "a", name: "scout", agent: "flow-scout", now: 1 });
+  onResult(s, { sessionFile: "a", exitCode: 0, content: "found", now: 2 });
+  onStart(s, { sessionFile: "b", name: "build", agent: "flow-builder-opus", now: 3 });
+  assert.deepEqual(summaryOf(s), ["agents ✓ scout  ● build", "gates ✓scout ·built ·approved ·committed · rounds 0/3"]);
 });

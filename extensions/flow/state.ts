@@ -163,6 +163,17 @@ export function phaseOf(s: FlowState): string {
   return s.rounds ? "fix next" : "brief";
 }
 
+/** Compact status for the widget under the editor: agents, then gates and rounds, then the note if any. */
+export function summaryOf(s: FlowState): string[] {
+  const icon = (r: Run) => (r.status === "running" ? "●" : r.status === "done" ? "✓" : "✗");
+  const agents = s.runs.map((r) => `${icon(r)} ${r.name}${r.runs > 1 ? `×${r.runs}` : ""}`).join("  ") || "none yet";
+  const g = (ok: boolean, label: string) => (ok ? "✓" : "·") + label;
+  const gates = [g(s.scoutDone, "scout"), g(s.builtSinceReview || s.approved, "built"), g(s.approved, "approved"), g(s.done, "committed")];
+  const lines = [`agents ${agents}`, `gates ${gates.join(" ")} · rounds ${s.rounds}/${s.maxRounds}`];
+  if (s.note) lines.push(`! ${s.note}`);
+  return lines;
+}
+
 /** Whether a child pi process should get MCP: only when its --tools allowlist (if any) includes codemode. */
 export function wantsMcp(argv: string[]): boolean {
   const i = argv.findIndex((a) => a === "--tools" || a.startsWith("--tools="));

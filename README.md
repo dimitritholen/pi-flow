@@ -24,11 +24,11 @@ On start the extension copies its agent definitions (`agents/flow-*.md`) to `~/.
 ## Use
 
 ```
-/flow <task>      start a flow and open the sidebar
+/flow <task>      start a flow
 /flow next        pick the next task from the project's tracker and run it, start to finish
 /flow stop        end the flow and close the sidebar
 /flow continue    allow 3 more review rounds after the flow blocked
-/flow sidebar     reopen the sidebar
+/flow sidebar     open the full sidebar pane
 /flow models      choose the model per agent
 ```
 
@@ -36,7 +36,7 @@ On start the extension copies its agent definitions (`agents/flow-*.md`) to `~/.
 
 Without an active flow the extension is dormant: it registers `/flow` and nothing else, no tools, widgets or context.
 
-The sidebar shows the phase, review rounds, every agent with model, time, tokens and cost, the orchestrator's own usage, the total, and which gates have passed.
+While a flow runs, the footer shows its phase and a two-line widget under the editor lists the agents, gates and review rounds. The optional sidebar pane (`/flow sidebar`) shows the phase, review rounds, every agent with model, time, tokens and cost, the orchestrator's own usage, the total, and which gates have passed.
 
 ## /design
 

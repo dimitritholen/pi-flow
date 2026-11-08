@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type FlowState, gate, kindOf, MAX_ROUNDS, modelFor, newState, onResult, onStart, phaseOf, withChildExtension, withModel } from "./state.ts";
+import { type FlowState, gate, kindOf, MAX_ROUNDS, modelFor, newState, onResult, onStart, phaseOf, summaryOf, withChildExtension, withModel } from "./state.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Same mux layer pi-interactive-subagents uses, so the sidebar lands in whatever multiplexer the subagents use.
@@ -164,6 +164,7 @@ export default function flow(pi: ExtensionAPI) {
     writeFileSync(stateFile + ".tmp", JSON.stringify({ ...state, phase: phaseOf(state) }));
     renameSync(stateFile + ".tmp", stateFile); // atomic swap; the sidebar never reads half a file
     ctx?.ui.setStatus("flow", `flow ▸ ${phaseOf(state)}`);
+    ctx?.ui.setWidget("flow", summaryOf(state), { placement: "belowEditor" });
     fixWidth(); // subagent panes opening and closing next to it resize the sidebar
   };
 
@@ -172,7 +173,7 @@ export default function flow(pi: ExtensionAPI) {
     try {
       const mux = await import(MUX);
       if (!mux.isMuxAvailable()) {
-        ctx.ui.notify("flow: no multiplexer found, sidebar off (status stays in the footer).", "warning");
+        ctx.ui.notify("flow: no multiplexer found, sidebar off (status stays under the editor).", "warning");
         return;
       }
       pane = mux.createSurfaceSplit("flow", "right");
@@ -195,6 +196,7 @@ export default function flow(pi: ExtensionAPI) {
     if (stateFile) rmSync(stateFile, { force: true }); // also ends a sidebar we could not close
     state = stateFile = undefined;
     ctx?.ui.setStatus("flow", undefined);
+    ctx?.ui.setWidget("flow", undefined);
   }
 
   pi.registerCommand("flow", {
@@ -218,8 +220,7 @@ export default function flow(pi: ExtensionAPI) {
       stateFile = join(dir, `${process.pid}-${Date.now()}.json`);
       const next = arg === "next";
       state = newState(next ? "next task from the tracker" : arg, Date.now(), ctx.sessionManager.getSessionFile());
-      save(ctx);
-      await openSidebar(ctx);
+      save(ctx); // compact widget; the full sidebar pane is opt-in via /flow sidebar
       pi.sendUserMessage(next ? nextPrompt() : orchestratorPrompt(arg));
     },
   });
