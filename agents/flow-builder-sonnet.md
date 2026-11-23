@@ -3,7 +3,7 @@ name: flow-builder-sonnet
 description: Flow: implements a brief (simple, well-defined work)
 model: anthropic/claude-sonnet-5-5
 thinking: medium
-tools: read, bash, edit, write
+tools: read, bash, edit, write, progress
 spawning: false
 auto-exit: true
 system-prompt: append

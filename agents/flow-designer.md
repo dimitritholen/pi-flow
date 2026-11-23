@@ -3,7 +3,7 @@ name: flow-designer
 description: Flow: designs the user interface for a task and delivers a spec a builder can implement exactly
 model: anthropic/claude-opus-5-5
 thinking: high
-tools: read, bash
+tools: read, bash, progress
 spawning: false
 auto-exit: true
 system-prompt: append

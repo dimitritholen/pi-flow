@@ -3,7 +3,7 @@ name: flow-git
 description: Flow: commits the approved changes
 model: anthropic/claude-haiku-5-5
 thinking: low
-tools: read, bash
+tools: read, bash, progress
 spawning: false
 auto-exit: true
 system-prompt: append

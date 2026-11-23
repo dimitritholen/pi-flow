@@ -3,7 +3,7 @@ name: flow-scout
 description: Flow: explores the codebase for a task and reports the context the orchestrator needs
 model: anthropic/claude-haiku-5-5
 thinking: low
-tools: read, bash, codemode
+tools: read, bash, codemode, progress
 spawning: false
 auto-exit: true
 system-prompt: append
