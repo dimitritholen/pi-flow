@@ -3,7 +3,7 @@ name: flow-builder-opus
 description: Flow: implements a brief (complex or risky work)
 model: anthropic/claude-opus-5-5
 thinking: high
-tools: read, bash, edit, write
+tools: read, bash, edit, write, progress
 spawning: false
 auto-exit: true
 system-prompt: append

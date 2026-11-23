@@ -3,7 +3,7 @@ name: flow-e2e
 description: Flow: tests the built change end to end as real users (personas, scenarios) and reports bugs and UX friction
 model: anthropic/claude-sonnet-5-5
 thinking: medium
-tools: read, bash, codemode
+tools: read, bash, codemode, progress
 spawning: false
 auto-exit: true
 system-prompt: append
