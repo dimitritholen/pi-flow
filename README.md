@@ -1,3 +1,5 @@
+> **Archived.** Built in November 2026 as a `/flow` command for the Pi coding agent: scout, builders, a review loop and a commit, each as a subagent in its own terminal pane, with the order enforced in code. No longer maintained.
+
 # pi-flow
 
 `/flow <task>` for the [pi coding agent](https://github.com/earendil-works/pi): the main session becomes an orchestrator that runs a fixed workflow of subagents, each in its own multiplexer pane, with a live sidebar.
